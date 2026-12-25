@@ -11,6 +11,7 @@ export type Player = {
   id: PlayerId;
   name: string;
   dice: Die[];
+  isBot?: boolean;
 };
 
 export type Phase = "lobby" | "bidding" | "reveal" | "finished";
@@ -45,7 +46,9 @@ export type Command =
   | { type: "bid"; quantity: number; face: Die }
   | { type: "challenge" }
   | { type: "ready" }
-  | { type: "rematch" };
+  | { type: "rematch" }
+  | { type: "add_bot" }
+  | { type: "remove_bot"; playerId: PlayerId };
 
 export type PublicPlayer = {
   id: PlayerId;
@@ -55,6 +58,7 @@ export type PublicPlayer = {
   eliminated: boolean;
   connected: boolean;
   ready: boolean;
+  isBot: boolean;
 };
 
 export type PlayerView = {

@@ -1,6 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { liarsDiceAdapter } from "../game/adapter.js";
-import { MAX_PLAYERS, sanitizePlayerName } from "../game/rules.js";
+import { chooseBotCommand } from "../game/bot.js";
+import { createCryptoRng } from "../game/random.js";
+import {
+  getSurvivingPlayers,
+  MAX_PLAYERS,
+  sanitizePlayerName,
+} from "../game/rules.js";
 import type { Command, GameState, PlayerView } from "../game/types.js";
 import {
   ROOM_TTL_MS,
@@ -95,12 +101,45 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
+  private computeNextAlarmAt(): number | null {
+    if (!this.room) {
+      return null;
+    }
+    const state = this.room.state;
+    const now = Date.now();
+
+    if (state.phase === "bidding" && state.currentPlayerId) {
+      const current = state.players.find((p) => p.id === state.currentPlayerId);
+      if (current?.isBot) {
+        return now + 900;
+      }
+    }
+
+    if (state.phase === "reveal") {
+      const survivors = getSurvivingPlayers(state.players);
+      const unreadyBots = survivors.filter(
+        (p) => p.isBot && !state.readyPlayerIds.includes(p.id),
+      );
+      if (unreadyBots.length > 0) {
+        const hasSurvivingHuman = survivors.some((p) => !p.isBot);
+        // When humans still need to tap Ready, bots ready quickly so humans control pacing;
+        // when only bots survive (human is spectating), pause briefly so the reveal is readable.
+        return now + (hasSurvivingHuman ? 450 : 2600);
+      }
+    }
+
+    return this.room.expiresAt;
+  }
+
   private async persist(): Promise<void> {
     if (!this.room) {
       return;
     }
     await this.ctx.storage.put(STORAGE_KEY, this.room.toSnapshot());
-    await this.ctx.storage.setAlarm(this.room.expiresAt);
+    const nextAlarm = this.computeNextAlarmAt();
+    if (nextAlarm !== null) {
+      await this.ctx.storage.setAlarm(nextAlarm);
+    }
   }
 
   private async expireRoom(): Promise<void> {
@@ -428,16 +467,62 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    const snapshot =
-      await this.ctx.storage.get<RoomSnapshot<GameState>>(STORAGE_KEY);
-    if (!snapshot) {
+    const room = await this.ensureLoaded();
+    if (!room) {
       return;
     }
+
     const now = Date.now();
-    if (now >= snapshot.lastActivityAt + ROOM_TTL_MS) {
+    if (now >= room.lastActivityAt + ROOM_TTL_MS) {
       await this.expireRoom();
-    } else {
-      await this.ctx.storage.setAlarm(snapshot.lastActivityAt + ROOM_TTL_MS);
+      return;
+    }
+
+    const state = room.state;
+    const rng = createCryptoRng();
+
+    if (state.phase === "bidding" && state.currentPlayerId) {
+      const current = state.players.find((p) => p.id === state.currentPlayerId);
+      if (current?.isBot) {
+        const botCommand = chooseBotCommand(state, current.id, rng);
+        if (botCommand) {
+          const result = room.handleInternalCommand(current.id, botCommand);
+          if (result.ok) {
+            await this.persist();
+            this.broadcastState();
+            return;
+          }
+        }
+      }
+    }
+
+    if (state.phase === "reveal") {
+      const survivors = getSurvivingPlayers(state.players);
+      const unreadyBots = survivors.filter(
+        (p) => p.isBot && !state.readyPlayerIds.includes(p.id),
+      );
+      if (unreadyBots.length > 0) {
+        let changed = false;
+        for (const bot of unreadyBots) {
+          if (room.state.phase !== "reveal") {
+            break;
+          }
+          const result = room.handleInternalCommand(bot.id, { type: "ready" });
+          if (result.ok) {
+            changed = true;
+          }
+        }
+        if (changed) {
+          await this.persist();
+          this.broadcastState();
+          return;
+        }
+      }
+    }
+
+    const nextAlarm = this.computeNextAlarmAt();
+    if (nextAlarm !== null) {
+      await this.ctx.storage.setAlarm(nextAlarm);
     }
   }
 }

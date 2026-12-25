@@ -22,6 +22,15 @@ function validateLiarsDiceCommand(raw: unknown): Command | null {
       return { type: "ready" };
     case "rematch":
       return { type: "rematch" };
+    case "add_bot":
+      return { type: "add_bot" };
+    case "remove_bot": {
+      const playerId = obj["playerId"];
+      if (typeof playerId === "string" && playerId.length > 0) {
+        return { type: "remove_bot", playerId };
+      }
+      return null;
+    }
     case "bid": {
       const quantity = obj["quantity"];
       const face = obj["face"];

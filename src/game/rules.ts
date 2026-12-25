@@ -17,6 +17,8 @@ export const MAX_PLAYERS = 4;
 export const STARTING_DICE = 5;
 export const MAX_NAME_LENGTH = 24;
 
+const BOT_NAMES = ["Bot Ada", "Bot Gus", "Bot Moe", "Bot Dot"] as const;
+
 export function isValidDie(value: unknown): value is Die {
   return (
     typeof value === "number" &&
@@ -189,8 +191,7 @@ export function addPlayer(
 
 function startFreshGame(state: GameState, rng: Rng): GameState {
   const players: Player[] = state.players.map((player) => ({
-    id: player.id,
-    name: player.name,
+    ...player,
     dice: rng.rollDice(STARTING_DICE),
   }));
   const starterIndex = rng.nextInt(players.length);
@@ -212,8 +213,7 @@ function startFreshGame(state: GameState, rng: Rng): GameState {
 
 function startNextRound(state: GameState, starterId: PlayerId, rng: Rng): GameState {
   const players: Player[] = state.players.map((player) => ({
-    id: player.id,
-    name: player.name,
+    ...player,
     dice: player.dice.length > 0 ? rng.rollDice(player.dice.length) : [],
   }));
 
@@ -495,6 +495,81 @@ export function applyCommand(
       return { ok: true, state: startFreshGame(state, rng) };
     }
 
+    case "add_bot": {
+      if (state.phase !== "lobby") {
+        return {
+          ok: false,
+          code: "INVALID_PHASE",
+          error: "Computer players can only be added in the lobby.",
+        };
+      }
+      if (playerId !== state.hostId) {
+        return {
+          ok: false,
+          code: "NOT_HOST",
+          error: "Only the host can add computer players.",
+        };
+      }
+      if (state.players.length >= MAX_PLAYERS) {
+        return {
+          ok: false,
+          code: "ROOM_FULL",
+          error: `This game already has the maximum of ${MAX_PLAYERS} players.`,
+        };
+      }
+
+      const usedNames = new Set(state.players.map((p) => p.name));
+      const botName =
+        BOT_NAMES.find((name) => !usedNames.has(name)) ??
+        `Bot ${state.players.length + 1}`;
+      const botId = `bot_${rng.randomToken(8)}`;
+
+      return {
+        ok: true,
+        state: {
+          ...state,
+          players: [
+            ...state.players,
+            { id: botId, name: botName, dice: [], isBot: true },
+          ],
+          revision: state.revision + 1,
+        },
+      };
+    }
+
+    case "remove_bot": {
+      if (state.phase !== "lobby") {
+        return {
+          ok: false,
+          code: "INVALID_PHASE",
+          error: "Computer players can only be removed in the lobby.",
+        };
+      }
+      if (playerId !== state.hostId) {
+        return {
+          ok: false,
+          code: "NOT_HOST",
+          error: "Only the host can remove computer players.",
+        };
+      }
+      const target = state.players.find((p) => p.id === command.playerId);
+      if (!target || !target.isBot) {
+        return {
+          ok: false,
+          code: "NOT_A_BOT",
+          error: "Only computer players can be removed.",
+        };
+      }
+      return {
+        ok: true,
+        state: {
+          ...state,
+          players: state.players.filter((p) => p.id !== command.playerId),
+          revision: state.revision + 1,
+        },
+      };
+    }
+
     default: {
       const _exhaustive: never = command;
       return {
@@ -530,8 +605,9 @@ export function buildPlayerView(
       diceCount: player.dice.length,
       dice: visibleDice,
       eliminated: state.phase !== "lobby" && player.dice.length === 0,
-      connected: connectedPlayerIds.has(player.id),
+      connected: Boolean(player.isBot) || connectedPlayerIds.has(player.id),
       ready: state.readyPlayerIds.includes(player.id),
+      isBot: Boolean(player.isBot),
     };
   });
 

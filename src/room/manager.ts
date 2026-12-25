@@ -268,6 +268,37 @@ export class RoomManager<TState, TCommand, TView> {
     return { ok: true, changed: true };
   }
 
+  /**
+   * Executes a trusted server-side command (such as a computer player's turn)
+   * without issuing an external reconnection token for that actor.
+   */
+  handleInternalCommand(
+    actorId: string,
+    command: TCommand,
+  ): CommandExecutionResult {
+    if (this.isExpired()) {
+      return {
+        ok: false,
+        code: "ROOM_EXPIRED",
+        error: "This room has expired.",
+      };
+    }
+
+    const result = this.adapter.applyCommand(
+      this.snapshot.state,
+      actorId,
+      command,
+      this.rng,
+    );
+    if (!result.ok) {
+      return result;
+    }
+
+    this.snapshot.state = result.state;
+    this.touch();
+    return { ok: true, changed: true };
+  }
+
   getViewForPlayer(viewerId: string): TView {
     return this.adapter.buildView(
       this.snapshot.state,

@@ -97,6 +97,97 @@ input {
   border-radius: 999px;
 }
 
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-help-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card-soft);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-help-btn:active {
+  transform: scale(0.95);
+}
+
+/* Rules Modal Overlay */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(5, 12, 9, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 400px;
+  max-height: 86dvh;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.5);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.rules-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.rules-list li strong {
+  color: var(--accent);
+}
+
+.rules-callout {
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: #fde68a;
+}
+
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -320,24 +411,25 @@ input {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   justify-content: space-between;
+  overflow-y: auto;
 }
 
 .qr-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 12px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .qr-frame {
-  width: min(176px, 44vw);
-  height: min(176px, 44vw);
+  width: min(148px, 38vw);
+  height: min(148px, 38vw);
   background: #ffffff;
   border-radius: 12px;
   padding: 6px;
@@ -419,6 +511,26 @@ input {
   border-radius: 999px;
   background: rgba(52, 211, 153, 0.16);
   color: var(--accent);
+}
+
+.tag-bot {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+.remove-bot-btn {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.remove-bot-btn:active {
+  transform: scale(0.95);
 }
 
 .tag-muted {
@@ -569,8 +681,15 @@ input {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: clamp(5px, 2vw, 8px);
   flex-wrap: nowrap;
+  width: 100%;
+}
+
+.my-dice-card .die-tile {
+  width: min(52px, calc((100% - 32px) / 5));
+  height: auto;
+  aspect-ratio: 1;
 }
 
 /* Crisp SVG Die Tile */
@@ -637,6 +756,8 @@ input {
 .turn-panel {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-elevated);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-lg);
@@ -737,13 +858,16 @@ input {
 
 .face-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(3px, 1.5vw, 6px);
+  width: 100%;
 }
 
 .face-btn {
-  padding: 4px;
-  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+  padding: clamp(3px, 1vw, 5px);
+  min-height: 44px;
   border-radius: 10px;
   border: 2px solid transparent;
   background: rgba(255, 255, 255, 0.06);
@@ -760,8 +884,10 @@ input {
 }
 
 .face-btn .die-tile {
-  width: 34px;
-  height: 34px;
+  width: 100%;
+  max-width: 34px;
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 7px;
 }
 
@@ -834,9 +960,10 @@ input {
 }
 
 .reveal-player-name {
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 800;
-  min-width: 68px;
+  flex: 0 1 88px;
+  min-width: 54px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -844,8 +971,18 @@ input {
 
 .reveal-dice-group {
   display: flex;
-  gap: 5px;
+  flex: 1;
+  gap: clamp(3px, 1.2vw, 5px);
   flex-wrap: nowrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.reveal-dice-group .die-tile {
+  width: min(34px, calc((100% - 16px) / 5));
+  height: auto;
+  aspect-ratio: 1;
+  flex-shrink: 1;
 }
 
 .winner-banner {
@@ -888,6 +1025,10 @@ input {
     width: 44px;
     height: 44px;
   }
+  .my-dice-card .die-tile {
+    width: min(44px, calc((100% - 28px) / 5));
+    height: auto;
+  }
   .my-dice-card {
     padding: 8px 10px;
   }
@@ -902,10 +1043,9 @@ input {
     font-size: 1.55rem;
   }
   .face-btn {
-    min-height: 42px;
+    min-height: 40px;
   }
   .face-btn .die-tile {
-    width: 28px;
-    height: 28px;
+    max-width: 28px;
   }
 }

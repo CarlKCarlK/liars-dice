@@ -42,6 +42,15 @@ const NUMBER_WORDS: Record<number, string> = {
   20: "Twenty",
 };
 
+const DIE_UNICODE: Record<Die, string> = {
+  1: "⚀",
+  2: "⚁",
+  3: "⚂",
+  4: "⚃",
+  5: "⚄",
+  6: "⚅",
+};
+
 const DIE_PIPS: Record<Die, Array<[number, number]>> = {
   1: [[50, 50]],
   2: [
@@ -150,6 +159,7 @@ class LiarsDiceApp {
   private nameInput = loadLastPlayerName();
   private codeInput = "";
   private busy = false;
+  private showRulesModal = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -317,6 +327,41 @@ class LiarsDiceApp {
     return `<span class="status-pill ${this.connectionStatus}"><span class="status-dot"></span>${labelMap[this.connectionStatus]}</span>`;
   }
 
+  private renderTopActions(): string {
+    return `
+      <div class="top-actions">
+        <button id="open-rules-btn" class="icon-help-btn" type="button" aria-label="How to play">? Rules</button>
+        ${this.renderStatusPill()}
+      </div>
+    `;
+  }
+
+  private renderRulesModal(): string {
+    if (!this.showRulesModal) {
+      return "";
+    }
+    return `
+      <div id="rules-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="rules-modal-title">How to Play Liar’s Dice</h2>
+          </div>
+          <div class="rules-callout">
+            <strong>Exact face only:</strong> Bidding <strong>Four ⚃</strong> claims there are at least <strong>four 4s</strong> across everyone’s dice combined. Higher or lower numbers never count toward your bid, and <strong>1s are not wild</strong>.
+          </div>
+          <ul class="rules-list">
+            <li><strong>Setup:</strong> Everyone starts with 5 secret dice rolled each round.</li>
+            <li><strong>Your turn:</strong> Either <strong>Raise bid</strong> or <strong>Challenge</strong> the previous bid.</li>
+            <li><strong>Higher bids:</strong> Pick a <strong>larger quantity</strong> (e.g., 4 ⚀ beats 3 ⚅), or the <strong>same quantity with a higher face</strong> (e.g., 3 ⚃ beats 3 ⚀).</li>
+            <li><strong>Challenge:</strong> All dice are revealed. If there are enough matching dice, the <strong>challenger</strong> loses a die; otherwise the <strong>bidder</strong> loses a die.</li>
+            <li><strong>Winning:</strong> Players with 0 dice become spectators. Last player with dice wins!</li>
+          </ul>
+          <button id="close-rules-btn" class="btn btn-primary btn-full" type="button">Got it</button>
+        </div>
+      </div>
+    `;
+  }
+
   private renderToast(): string {
     if (!this.toast) {
       return "";
@@ -396,6 +441,10 @@ class LiarsDiceApp {
               </div>
             `
         }
+
+        <button id="open-rules-btn" class="btn btn-ghost btn-full" type="button">
+          ? How to play
+        </button>
       </div>
     `;
   }
@@ -418,16 +467,24 @@ class LiarsDiceApp {
         if (player.id === view.hostId) {
           badges.push(`<span class="tag">Host</span>`);
         }
+        if (player.isBot) {
+          badges.push(`<span class="tag tag-bot">Bot</span>`);
+        }
         if (player.id === view.viewerId) {
           badges.push(`<span class="tag tag-muted">You</span>`);
         }
         if (!player.connected) {
           badges.push(`<span class="tag tag-muted">Offline</span>`);
         }
+        if (isHost && player.isBot) {
+          badges.push(
+            `<button class="remove-bot-btn" data-remove-bot="${escapeHtml(player.id)}" type="button" aria-label="Remove ${escapeHtml(player.name)}">Remove</button>`,
+          );
+        }
         return `
           <li class="lobby-player-item">
             <span>${escapeHtml(player.name)}</span>
-            <span style="display:flex;gap:6px">${badges.join("")}</span>
+            <span style="display:flex;align-items:center;gap:6px">${badges.join("")}</span>
           </li>
         `;
       })
@@ -445,7 +502,7 @@ class LiarsDiceApp {
           <h1 class="app-title">Liar’s Dice</h1>
           <span class="round-badge">Lobby</span>
         </div>
-        ${this.renderStatusPill()}
+        ${this.renderTopActions()}
       </header>
 
       ${this.renderToast()}
@@ -478,6 +535,11 @@ class LiarsDiceApp {
         </div>
 
         <div style="display:flex;flex-direction:column;gap:6px">
+          ${
+            isHost && view.players.length < MAX_PLAYERS
+              ? `<button id="add-bot-btn" class="btn btn-secondary btn-full" type="button">+ Add Computer Player</button>`
+              : ""
+          }
           ${
             isHost
               ? `
@@ -541,8 +603,8 @@ class LiarsDiceApp {
       );
       const bidderLabel =
         bidder?.id === view.viewerId
-          ? "Your bid"
-          : `${escapeHtml(bidder?.name ?? "Player")}’s bid`;
+          ? "You claim at least"
+          : `${escapeHtml(bidder?.name ?? "Player")} claims at least`;
       bidCardInner = `
         <div class="bid-label">${bidderLabel}</div>
         <div class="bid-display">
@@ -659,7 +721,7 @@ class LiarsDiceApp {
           <h1 class="app-title">Liar’s Dice</h1>
           <span class="round-badge">Round ${view.round}</span>
         </div>
-        ${this.renderStatusPill()}
+        ${this.renderTopActions()}
       </header>
 
       ${this.renderToast()}
@@ -701,7 +763,7 @@ class LiarsDiceApp {
       const bidder = view.players.find((p) => p.id === challenge.bidderId);
       const loser = view.players.find((p) => p.id === challenge.loserId);
 
-      const bidText = `${formatQuantityWord(challenge.bid.quantity)} ${challenge.bid.face}s`;
+      const faceGlyph = DIE_UNICODE[challenge.bid.face];
       const headline = challenge.bidWasCorrect
         ? `${escapeHtml(bidder?.name ?? "Bidder")}’s bid held!`
         : `${escapeHtml(challenger?.name ?? "Challenger")} caught the bluff!`;
@@ -716,7 +778,7 @@ class LiarsDiceApp {
             ${headline}
           </div>
           <div class="reveal-sub">
-            Counted <strong>${challenge.actualCount}</strong> vs bid of <strong>${escapeHtml(bidText)}</strong>. ${lossNote}
+            Found <strong>${challenge.actualCount} × ${faceGlyph}</strong> (needed at least <strong>${challenge.bid.quantity}</strong>). ${lossNote}
           </div>
         </div>
       `;
@@ -791,7 +853,7 @@ class LiarsDiceApp {
           <h1 class="app-title">Liar’s Dice</h1>
           <span class="round-badge">${isFinished ? "Game Over" : `Round ${view.round} Reveal`}</span>
         </div>
-        ${this.renderStatusPill()}
+        ${this.renderTopActions()}
       </header>
 
       ${this.renderToast()}
@@ -810,12 +872,14 @@ class LiarsDiceApp {
   }
 
   private render(): void {
+    const modalHtml = this.renderRulesModal();
+
     if (this.screen.kind === "landing") {
-      this.root.innerHTML = this.renderLanding(
-        this.screen.inviteCode,
-        this.screen.inviteNotice,
-      );
+      this.root.innerHTML =
+        this.renderLanding(this.screen.inviteCode, this.screen.inviteNotice) +
+        modalHtml;
       this.bindLandingEvents();
+      this.bindRulesModalEvents();
       return;
     }
 
@@ -827,34 +891,64 @@ class LiarsDiceApp {
             <h1 class="app-title">Liar’s Dice</h1>
             <span class="round-badge">${escapeHtml(creds.roomId)}</span>
           </div>
-          ${this.renderStatusPill()}
+          ${this.renderTopActions()}
         </header>
         ${this.renderToast()}
         <div class="loading-screen">
           <p>Connecting to room ${escapeHtml(creds.roomId)}…</p>
           <button id="leave-room-btn" class="btn btn-ghost">Cancel</button>
         </div>
+        ${modalHtml}
       `;
       this.root
         .querySelector("#leave-room-btn")
         ?.addEventListener("click", () => this.leaveRoom());
+      this.bindRulesModalEvents();
       return;
     }
 
     if (view.phase === "lobby") {
-      this.root.innerHTML = this.renderLobby(creds, view);
+      this.root.innerHTML = this.renderLobby(creds, view) + modalHtml;
       this.bindLobbyEvents(creds);
+      this.bindRulesModalEvents();
       return;
     }
 
     if (view.phase === "bidding") {
-      this.root.innerHTML = this.renderBiddingView(view);
+      this.root.innerHTML = this.renderBiddingView(view) + modalHtml;
       this.bindBiddingEvents(view);
+      this.bindRulesModalEvents();
       return;
     }
 
-    this.root.innerHTML = this.renderRevealOrFinishedView(view);
+    this.root.innerHTML = this.renderRevealOrFinishedView(view) + modalHtml;
     this.bindRevealEvents();
+    this.bindRulesModalEvents();
+  }
+
+  private bindRulesModalEvents(): void {
+    this.root
+      .querySelector("#open-rules-btn")
+      ?.addEventListener("click", () => {
+        this.showRulesModal = true;
+        this.render();
+      });
+
+    this.root
+      .querySelector("#close-rules-btn")
+      ?.addEventListener("click", () => {
+        this.showRulesModal = false;
+        this.render();
+      });
+
+    this.root
+      .querySelector("#rules-backdrop")
+      ?.addEventListener("click", (event) => {
+        if (event.target === event.currentTarget) {
+          this.showRulesModal = false;
+          this.render();
+        }
+      });
   }
 
   private bindLandingEvents(): void {
@@ -978,6 +1072,23 @@ class LiarsDiceApp {
         } catch {
           // User cancelled share sheet.
         }
+      });
+
+    this.root
+      .querySelector("#add-bot-btn")
+      ?.addEventListener("click", () => {
+        this.sendCommand({ type: "add_bot" });
+      });
+
+    this.root
+      .querySelectorAll<HTMLButtonElement>("[data-remove-bot]")
+      .forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const botId = btn.dataset["removeBot"];
+          if (botId) {
+            this.sendCommand({ type: "remove_bot", playerId: botId });
+          }
+        });
       });
 
     this.root
