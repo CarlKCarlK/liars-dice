@@ -22,6 +22,8 @@ function validateLiarsDiceCommand(raw: unknown): Command | null {
       return { type: "ready" };
     case "rematch":
       return { type: "rematch" };
+    case "restart":
+      return { type: "restart" };
     case "add_bot":
       return { type: "add_bot" };
     case "remove_bot": {

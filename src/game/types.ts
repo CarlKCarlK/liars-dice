@@ -47,6 +47,7 @@ export type Command =
   | { type: "challenge" }
   | { type: "ready" }
   | { type: "rematch" }
+  | { type: "restart" }
   | { type: "add_bot" }
   | { type: "remove_bot"; playerId: PlayerId };
 

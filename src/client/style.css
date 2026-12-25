@@ -78,34 +78,43 @@ input {
 .brand-group {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .app-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   font-weight: 800;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .round-badge {
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--accent);
   background: rgba(52, 211, 153, 0.14);
-  padding: 3px 9px;
+  padding: 3px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+}
+
+.round-badge.finished {
+  color: var(--turn-glow);
+  background: rgba(251, 191, 36, 0.18);
 }
 
 .top-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .icon-help-btn {
   min-height: 30px;
-  padding: 4px 10px;
+  padding: 4px 9px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--bg-card-soft);
@@ -116,6 +125,7 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .icon-help-btn:active {
@@ -379,6 +389,11 @@ input {
 .btn-primary {
   background: var(--accent);
   color: var(--accent-dark);
+}
+
+.btn-gold {
+  background: var(--turn-glow);
+  color: #451a03;
 }
 
 .btn-secondary {
@@ -985,19 +1000,55 @@ input {
   flex-shrink: 1;
 }
 
+.reveal-panel.is-finished {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(
+    180deg,
+    rgba(251, 191, 36, 0.12) 0%,
+    var(--bg-elevated) 38%
+  );
+}
+
 .winner-banner {
   text-align: center;
-  padding: 8px 10px;
+  padding: 12px 12px;
   border-radius: var(--radius-md);
-  background: rgba(52, 211, 153, 0.16);
-  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: linear-gradient(
+    135deg,
+    rgba(251, 191, 36, 0.22) 0%,
+    rgba(52, 211, 153, 0.18) 100%
+  );
+  border: 1.5px solid rgba(251, 191, 36, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.winner-kicker {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--turn-glow);
 }
 
 .winner-banner h2 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1.55rem;
   font-weight: 900;
-  color: var(--accent);
+  color: var(--text);
+}
+
+.menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-room-meta {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 .ready-status {

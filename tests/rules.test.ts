@@ -272,6 +272,19 @@ describe("turn rotation, elimination, spectators, and winner detection", () => {
       expect(state.round).toBe(1);
       expect(state.winnerId).toBeNull();
       expect(state.players.every((p) => p.dice.length === STARTING_DICE)).toBe(true);
+
+      // Any player can also restart mid-game back to Round 1 with 5 dice each
+      state = mustApply(
+        state,
+        state.currentPlayerId!,
+        { type: "bid", quantity: 1, face: 2 },
+        rng,
+      );
+      state = mustApply(state, nonHostId, { type: "restart" }, rng);
+      expect(state.phase).toBe("bidding");
+      expect(state.round).toBe(1);
+      expect(state.currentBid).toBeNull();
+      expect(state.players.every((p) => p.dice.length === STARTING_DICE)).toBe(true);
     }
   });
 });

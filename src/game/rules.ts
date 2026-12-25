@@ -495,6 +495,24 @@ export function applyCommand(
       return { ok: true, state: startFreshGame(state, rng) };
     }
 
+    case "restart": {
+      if (state.phase === "lobby") {
+        return {
+          ok: false,
+          code: "INVALID_PHASE",
+          error: "Game has not started yet.",
+        };
+      }
+      if (state.players.length < MIN_PLAYERS) {
+        return {
+          ok: false,
+          code: "INVALID_PLAYER_COUNT",
+          error: `Need at least ${MIN_PLAYERS} players to restart.`,
+        };
+      }
+      return { ok: true, state: startFreshGame(state, rng) };
+    }
+
     case "add_bot": {
       if (state.phase !== "lobby") {
         return {

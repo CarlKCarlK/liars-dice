@@ -155,11 +155,19 @@ class LiarsDiceApp {
   private lastDraftRevision = -1;
   private lastAnimatedChallengeKey = "";
 
+  // Finished screen tap-guard so muscle memory doesn't skip past Game Over
+  private lastFinishedKey = "";
+  private rematchLocked = false;
+  private rematchUnlockTimer: number | null = null;
+
   // Form inputs preserved across re-renders on landing screen
   private nameInput = loadLastPlayerName();
   private codeInput = "";
   private busy = false;
   private showRulesModal = false;
+  private showMenuModal = false;
+  private confirmRestart = false;
+  private confirmLeave = false;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -249,6 +257,7 @@ class LiarsDiceApp {
         }
         this.screen = { ...this.screen, view };
         this.syncDraftBid(view);
+        this.syncFinishedGuard(view);
         this.render();
       },
       onError: (_code, message) => {
@@ -284,6 +293,9 @@ class LiarsDiceApp {
     this.connection?.disconnect();
     this.connection = null;
     this.connectionStatus = "idle";
+    this.showMenuModal = false;
+    this.confirmRestart = false;
+    this.confirmLeave = false;
     this.setRoomUrl(null);
     this.codeInput = "";
     this.screen = {
@@ -309,6 +321,32 @@ class LiarsDiceApp {
     }
   }
 
+  private syncFinishedGuard(view: PlayerView): void {
+    if (view.phase !== "finished") {
+      this.lastFinishedKey = "";
+      this.rematchLocked = false;
+      if (this.rematchUnlockTimer !== null) {
+        window.clearTimeout(this.rematchUnlockTimer);
+        this.rematchUnlockTimer = null;
+      }
+      return;
+    }
+
+    const key = `${view.round}:${view.winnerId ?? ""}:${view.revision}`;
+    if (this.lastFinishedKey === "") {
+      this.lastFinishedKey = key;
+      this.rematchLocked = true;
+      if (this.rematchUnlockTimer !== null) {
+        window.clearTimeout(this.rematchUnlockTimer);
+      }
+      this.rematchUnlockTimer = window.setTimeout(() => {
+        this.rematchLocked = false;
+        this.rematchUnlockTimer = null;
+        this.render();
+      }, 1000);
+    }
+  }
+
   private sendCommand(command: Command): void {
     if (this.screen.kind !== "room" || !this.connection) {
       return;
@@ -327,11 +365,51 @@ class LiarsDiceApp {
     return `<span class="status-pill ${this.connectionStatus}"><span class="status-dot"></span>${labelMap[this.connectionStatus]}</span>`;
   }
 
-  private renderTopActions(): string {
+  private renderTopActions(showMenu = true): string {
     return `
       <div class="top-actions">
-        <button id="open-rules-btn" class="icon-help-btn" type="button" aria-label="How to play">? Rules</button>
+        <button id="open-rules-btn" class="icon-help-btn" type="button" aria-label="How to play">?</button>
+        ${
+          showMenu
+            ? `<button id="open-menu-btn" class="icon-help-btn" type="button" aria-label="Game menu">Menu</button>`
+            : ""
+        }
         ${this.renderStatusPill()}
+      </div>
+    `;
+  }
+
+  private renderMenuModal(): string {
+    if (!this.showMenuModal || this.screen.kind !== "room") {
+      return "";
+    }
+    const { creds, view } = this.screen;
+    const canRestart = Boolean(view && view.phase !== "lobby");
+
+    return `
+      <div id="menu-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="menu-modal-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="menu-modal-title">Game Menu</h2>
+          </div>
+          <div class="menu-room-meta">Room <strong>${escapeHtml(creds.roomId)}</strong></div>
+          <div class="menu-actions">
+            ${
+              canRestart
+                ? this.confirmRestart
+                  ? `<button id="menu-restart-confirm-btn" class="btn btn-danger btn-full" type="button">Confirm: Restart at 5 Dice Each</button>`
+                  : `<button id="menu-restart-btn" class="btn btn-secondary btn-full" type="button">Restart Game</button>`
+                : ""
+            }
+            <button id="menu-rules-btn" class="btn btn-secondary btn-full" type="button">How to Play</button>
+            ${
+              this.confirmLeave
+                ? `<button id="menu-leave-confirm-btn" class="btn btn-danger btn-full" type="button">Confirm: Leave Room</button>`
+                : `<button id="menu-leave-btn" class="btn btn-secondary btn-full" type="button">Leave Room</button>`
+            }
+            <button id="close-menu-btn" class="btn btn-ghost btn-full" type="button">Close</button>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -353,7 +431,7 @@ class LiarsDiceApp {
             <li><strong>Setup:</strong> Everyone starts with 5 secret dice rolled each round.</li>
             <li><strong>Your turn:</strong> Either <strong>Raise bid</strong> or <strong>Challenge</strong> the previous bid.</li>
             <li><strong>Higher bids:</strong> Pick a <strong>larger quantity</strong> (e.g., 4 ⚀ beats 3 ⚅), or the <strong>same quantity with a higher face</strong> (e.g., 3 ⚃ beats 3 ⚀).</li>
-            <li><strong>Challenge:</strong> All dice are revealed. If there are enough matching dice, the <strong>challenger</strong> loses a die; otherwise the <strong>bidder</strong> loses a die.</li>
+            <li><strong>Challenge:</strong> All dice are revealed. If there are enough matching dice, the <strong>challenger</strong> loses a die; otherwise the <strong>bidder</strong> loses a die. Lost dice are discarded (no one gains dice).</li>
             <li><strong>Winning:</strong> Players with 0 dice become spectators. Last player with dice wins!</li>
           </ul>
           <button id="close-rules-btn" class="btn btn-primary btn-full" type="button">Got it</button>
@@ -817,14 +895,24 @@ class LiarsDiceApp {
     const survivors = view.players.filter((p) => !p.eliminated);
     const readyCount = survivors.filter((p) => p.ready).length;
 
+    const winnerHeaderHtml = isFinished
+      ? `
+        <div class="winner-banner">
+          <div class="winner-kicker">🏆 Game Over</div>
+          <h2>${
+            winner?.id === view.viewerId
+              ? "You win!"
+              : `${escapeHtml(winner?.name ?? "Someone")} wins!`
+          }</h2>
+        </div>
+      `
+      : "";
+
     let footerHtml: string;
     if (isFinished) {
       footerHtml = `
-        <div class="winner-banner">
-          <h2>${escapeHtml(winner?.name ?? "Someone")} wins!</h2>
-        </div>
         <div style="display:flex;gap:8px">
-          <button id="rematch-btn" class="btn btn-primary" style="flex:1">
+          <button id="rematch-btn" class="btn btn-gold" style="flex:1" ${this.rematchLocked ? "disabled" : ""}>
             Play Again
           </button>
           <button id="leave-room-btn" class="btn btn-secondary">
@@ -851,7 +939,7 @@ class LiarsDiceApp {
       <header class="top-bar">
         <div class="brand-group">
           <h1 class="app-title">Liar’s Dice</h1>
-          <span class="round-badge">${isFinished ? "Game Over" : `Round ${view.round} Reveal`}</span>
+          <span class="round-badge${isFinished ? " finished" : ""}">${isFinished ? "Game Over" : `Round ${view.round}`}</span>
         </div>
         ${this.renderTopActions()}
       </header>
@@ -860,7 +948,8 @@ class LiarsDiceApp {
 
       <div class="game-layout">
         ${this.renderPlayersStrip(view)}
-        <section class="reveal-panel">
+        <section class="reveal-panel${isFinished ? " is-finished" : ""}">
+          ${winnerHeaderHtml}
           ${summaryHtml}
           <div class="reveal-grid">${revealRowsHtml}</div>
           <div style="display:flex;flex-direction:column;gap:8px">
@@ -872,14 +961,14 @@ class LiarsDiceApp {
   }
 
   private render(): void {
-    const modalHtml = this.renderRulesModal();
+    const modalHtml = this.renderRulesModal() + this.renderMenuModal();
 
     if (this.screen.kind === "landing") {
       this.root.innerHTML =
         this.renderLanding(this.screen.inviteCode, this.screen.inviteNotice) +
         modalHtml;
       this.bindLandingEvents();
-      this.bindRulesModalEvents();
+      this.bindOverlayEvents();
       return;
     }
 
@@ -891,7 +980,7 @@ class LiarsDiceApp {
             <h1 class="app-title">Liar’s Dice</h1>
             <span class="round-badge">${escapeHtml(creds.roomId)}</span>
           </div>
-          ${this.renderTopActions()}
+          ${this.renderTopActions(false)}
         </header>
         ${this.renderToast()}
         <div class="loading-screen">
@@ -903,33 +992,34 @@ class LiarsDiceApp {
       this.root
         .querySelector("#leave-room-btn")
         ?.addEventListener("click", () => this.leaveRoom());
-      this.bindRulesModalEvents();
+      this.bindOverlayEvents();
       return;
     }
 
     if (view.phase === "lobby") {
       this.root.innerHTML = this.renderLobby(creds, view) + modalHtml;
       this.bindLobbyEvents(creds);
-      this.bindRulesModalEvents();
+      this.bindOverlayEvents();
       return;
     }
 
     if (view.phase === "bidding") {
       this.root.innerHTML = this.renderBiddingView(view) + modalHtml;
       this.bindBiddingEvents(view);
-      this.bindRulesModalEvents();
+      this.bindOverlayEvents();
       return;
     }
 
     this.root.innerHTML = this.renderRevealOrFinishedView(view) + modalHtml;
     this.bindRevealEvents();
-    this.bindRulesModalEvents();
+    this.bindOverlayEvents();
   }
 
-  private bindRulesModalEvents(): void {
+  private bindOverlayEvents(): void {
     this.root
       .querySelector("#open-rules-btn")
       ?.addEventListener("click", () => {
+        this.showMenuModal = false;
         this.showRulesModal = true;
         this.render();
       });
@@ -948,6 +1038,79 @@ class LiarsDiceApp {
           this.showRulesModal = false;
           this.render();
         }
+      });
+
+    this.root
+      .querySelector("#open-menu-btn")
+      ?.addEventListener("click", () => {
+        this.showRulesModal = false;
+        this.showMenuModal = true;
+        this.confirmRestart = false;
+        this.confirmLeave = false;
+        this.render();
+      });
+
+    this.root
+      .querySelector("#close-menu-btn")
+      ?.addEventListener("click", () => {
+        this.showMenuModal = false;
+        this.confirmRestart = false;
+        this.confirmLeave = false;
+        this.render();
+      });
+
+    this.root
+      .querySelector("#menu-backdrop")
+      ?.addEventListener("click", (event) => {
+        if (event.target === event.currentTarget) {
+          this.showMenuModal = false;
+          this.confirmRestart = false;
+          this.confirmLeave = false;
+          this.render();
+        }
+      });
+
+    this.root
+      .querySelector("#menu-rules-btn")
+      ?.addEventListener("click", () => {
+        this.showMenuModal = false;
+        this.showRulesModal = true;
+        this.render();
+      });
+
+    this.root
+      .querySelector("#menu-restart-btn")
+      ?.addEventListener("click", () => {
+        this.confirmRestart = true;
+        this.confirmLeave = false;
+        this.render();
+      });
+
+    this.root
+      .querySelector("#menu-restart-confirm-btn")
+      ?.addEventListener("click", () => {
+        this.showMenuModal = false;
+        this.confirmRestart = false;
+        this.sendCommand({ type: "restart" });
+        this.render();
+      });
+
+    this.root
+      .querySelector("#menu-leave-btn")
+      ?.addEventListener("click", () => {
+        if (this.screen.kind === "room" && this.screen.view?.phase === "lobby") {
+          this.leaveRoom();
+          return;
+        }
+        this.confirmLeave = true;
+        this.confirmRestart = false;
+        this.render();
+      });
+
+    this.root
+      .querySelector("#menu-leave-confirm-btn")
+      ?.addEventListener("click", () => {
+        this.leaveRoom();
       });
   }
 
